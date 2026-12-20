@@ -1,0 +1,22 @@
+# Copy to ~/.config/tfyx/config.yaml (or point $TFYX_CONFIG at it).
+
+# env name -> TrueFoundry control plane URL (the one you `tfy login --host` to)
+envs:
+  dev: https://example-dev.truefoundry.cloud
+  prod: https://example-prod.truefoundry.cloud
+
+# Provider accounts to flag by default (for example one you are migrating away from).
+watch: []
+
+# Optional: CA bundle for a TLS-inspecting proxy. Sets REQUESTS_CA_BUNDLE and SSL_CERT_FILE.
+# ca_bundle: ~/.config/certs/ca-bundle.pem
+
+# Optional: your GitOps repo of TrueFoundry manifests. Needed by routing, guardrails,
+# smoke, resave (and policies for the rule compare). Paths are relative to dir; {env} = --env.
+repo:
+  dir: ~/src/my-truefoundry-gitops
+  # Defaults shown; change them if your layout differs.
+  # virtual_models: "{env}/ai-gateway/models/virtual-models"        # *.yaml, one file per virtual model
+  # provider_accounts: "{env}/ai-gateway/models"                    # <account>.yaml
+  # guardrail_groups: "{env}/ai-gateway/guardrails"                 # *.yaml
+  # guardrail_rules: "{env}/ai-gateway/controls/guardrails-config.yaml"

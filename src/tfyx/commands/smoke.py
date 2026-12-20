@@ -1,0 +1,75 @@
+"""Real calls (a few tokens each): one tiny call per virtual model through the gateway, like
+the Playground. Uses your login, no API key. Chat: "Reply with OK"; embedding: /embeddings;
+names containing "audio": chat with audio output. Other model types are skipped. Shows the
+target the gateway picked (x-tfy-applied-rules), the Azure region (x-ms-region), and flags a
+watched account among the routing candidates."""
+from __future__ import annotations
+
+import json
+import time
+
+from .. import gitrepo
+from ..auth import http_client
+from ..out import emit, table
+
+WATCH = True
+
+
+def add(p):
+    p.add_argument("names", nargs="*", help="virtual model names (default: all in git)")
+
+
+def request_for(model: str, types: set[str]) -> tuple[str, dict] | None:
+    if "embedding" in types:
+        return "api/llm/embeddings", {"model": model, "input": "ping"}
+    if types & {"chat", "completion", "responses"}:
+        body = {"model": model, "messages": [{"role": "user", "content": "Reply with OK"}], "max_tokens": 16}
+        if "audio" in model:  # audio chat models need an audio output modality
+            body.update(modalities=["text", "audio"], audio={"voice": "alloy", "format": "wav"}, max_tokens=64)
+        return "api/llm/chat/completions", body
+    return None
+
+
+def run(args) -> int:
+    http = http_client(args.env, args.host)
+    watch = tuple(f"{w}/" for w in args.watch)
+    git = gitrepo.virtual_models(args.env)
+    rows, rc = [], 0
+    for name in args.names or sorted(git):
+        if name not in git:
+            rows.append({"model": name, "status": "-", "note": "not in git"}); rc = 1; continue
+        for integ in git[name].get("integrations", []):
+            model = f"{name}/{integ['name']}"
+            types = set(integ.get("model_types", []))
+            req = request_for(model, types)
+            if not req:
+                rows.append({"model": model, "status": "skip", "note": f"types {sorted(types)} not tested"}); continue
+            t0 = time.monotonic()
+            try:
+                resp = http.request(req[0], method="POST", json=req[1], request_options={"timeout_in_seconds": 120})
+            except Exception as exc:  # network / timeout
+                rows.append({"model": model, "status": "ERR", "note": f"{type(exc).__name__}: {str(exc)[:80]}"})
+                rc = 1
+                continue
+            try:
+                rules = json.loads(resp.headers.get("x-tfy-applied-rules", "{}")).get("routing_config", {})
+            except ValueError:
+                rules = {}
+            resolved = rules.get("resolved_model", "?")
+            order = [o.get("model", "?") for o in rules.get("routing_model_order", [])]
+            notes = []
+            if resp.status_code >= 300:
+                notes.append(resp.text[:120].replace("\n", " "))
+            if any(t.startswith(watch) for t in [resolved, *order]):
+                notes.append("WATCHED ACCOUNT IN ROUTING")
+            rc |= 1 if (resp.status_code >= 300 or notes) else 0
+            rows.append({"model": model, "status": resp.status_code, "resolved": resolved,
+                         "region": resp.headers.get("x-ms-region"), "secs": round(time.monotonic() - t0, 1),
+                         "candidates": len(order), "note": " / ".join(notes) or None})
+
+    def text(d):
+        table(d["rows"], ["model", "status", "resolved", "region", "secs", "candidates", "note"])
+        print(f"\n{'OK: all calls succeeded, no watched account in routing' if rc == 0 else 'FLAGGED'}")
+
+    emit(args, {"env": args.env, "rows": rows, "flagged": bool(rc)}, text)
+    return rc
