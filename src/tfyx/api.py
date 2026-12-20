@@ -111,7 +111,7 @@ def fetch_spans(http, start: datetime, end: datetime, extra: dict | None = None,
             spans += got
             truncated |= cut
             done += 1
-            if len(slices) >= 24 and (done % max(1, len(slices) // 10) == 0 or done == len(slices)):
+            if sys.stderr.isatty() and len(slices) >= 24 and (done % max(1, len(slices) // 10) == 0 or done == len(slices)):
                 print(f"  ... {done}/{len(slices)} slices, {len(spans)} spans", file=sys.stderr)
     if max_spans is not None and len(spans) > max_spans:
         spans, truncated = spans[:max_spans], True

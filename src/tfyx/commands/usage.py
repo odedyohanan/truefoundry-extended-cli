@@ -11,8 +11,8 @@ from ..out import emit, table
 
 
 def add(p):
-    p.add_argument("--caller", "-c", required=True, help="subject slug: user email or virtual account name")
-    p.add_argument("--days", "-d", type=float, default=7)
+    p.add_argument("--caller", "-c", required=True, help="bare slug: user email or virtual account name (no type: prefix)")
+    p.add_argument("--days", "-d", type=float, default=7, help="window in days, decimals OK (0.0834 = 2 h)")
 
 
 def run(args) -> int:

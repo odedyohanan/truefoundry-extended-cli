@@ -13,7 +13,7 @@ from ..out import emit, table
 
 def add(p):
     p.add_argument("--account", "-a", required=True, help="provider account name")
-    p.add_argument("--days", "-d", type=float, default=7)
+    p.add_argument("--days", "-d", type=float, default=7, help="window in days, decimals OK (0.0834 = 2 h)")
     p.add_argument("--model", action="append", help="only these integrations of the account (repeatable)")
 
 
