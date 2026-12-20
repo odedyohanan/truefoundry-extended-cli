@@ -1,6 +1,7 @@
 # tfyx: agent guide
 
 CLI for TrueFoundry AI Gateway checks that `tfy` lacks. Read this file only; the code is not needed to use it.
+Local use only (personal login, not reviewed for security): never run it in CI/CD.
 
 Run: `tfyx <cmd> -e <env> [flags]` (or `uv run tfyx ...` in this folder).
 Add `--json` for one-line JSON (same fields as the table). Prefer `--json` when parsing.

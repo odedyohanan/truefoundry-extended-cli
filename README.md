@@ -1,5 +1,11 @@
 # tfyx: extra commands for the TrueFoundry CLI
 
+> [!WARNING]
+> **For local use only. Do not use it in CI/CD pipelines.**
+> This is a new personal project. It has not had a security review and is not
+> hardened. Use it at your own risk, and read the code before you run it against
+> an environment you care about.
+
 `tfy` applies manifests well, but some everyday AI Gateway questions need the web UI.
 tfyx answers them from the terminal:
 
@@ -12,6 +18,25 @@ tfyx answers them from the terminal:
 
 Read commands are safe. The two WRITE commands only preview unless you add `--yes`.
 For agents and scripts: see [AGENTS.md](AGENTS.md) (one table, `--json` output).
+
+## Security notes
+
+- **Local only.** tfyx runs with your personal `tfy login` session, not a service
+  account. In a pipeline, use `tfy` with a scoped API key instead.
+- **Saved tokens.** Each run saves your access and refresh tokens in plain JSON under
+  `~/.truefoundry/tfyx-logins/` (files only your user can read). Anyone with access to
+  your user account can use them. Delete the folder when you no longer need it.
+- **Write commands change live resources.** `resave` and `secret-group-delete` act on
+  the tenant once you add `--yes`. Always run the preview first.
+- **Real calls cost money.** `smoke` sends a small real request to every model.
+- **Internal APIs.** tfyx calls the same HTTP endpoints as the TrueFoundry web UI and
+  uses parts of the SDK that are not public. A TrueFoundry update can break it or change
+  what a command does. It is tested only with `truefoundry==0.17.7`.
+- **Output may contain personal data.** Caller names (user emails, account names)
+  appear in the output. Take care where you paste or store it.
+
+Found a security problem? Please open a GitHub issue without secrets in it, or
+contact the maintainer through GitHub.
 
 ## Install
 
