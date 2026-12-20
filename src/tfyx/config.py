@@ -1,6 +1,7 @@
 """Config: ~/.config/tfyx/config.yaml (or $TFYX_CONFIG). See config.example.yaml."""
 from __future__ import annotations
 
+import json
 import os
 import sys
 from pathlib import Path
@@ -16,8 +17,16 @@ LAYOUT = {  # where each manifest kind lives under repo.dir; {env} is replaced
 }
 
 
-def fail(msg: str) -> None:
-    print(f"ERROR: {msg}", file=sys.stderr)
+JSON = False  # set by cli: errors print as JSON on stdout
+
+
+def fail(code: str, msg: str, fix: str = "") -> None:
+    """Stop with exit 2. code is stable for agents; fix says what to do next."""
+    if JSON:
+        print(json.dumps({"complete": False, "error": {"code": code, "message": msg, "fix": fix}},
+                         separators=(",", ":")))
+    else:
+        print(f"ERROR: {msg}" + (f"\nFIX: {fix}" if fix else ""), file=sys.stderr)
     sys.exit(2)
 
 
@@ -43,7 +52,7 @@ CFG = load()
 def host(env: str, override: str | None = None) -> str:
     h = (override or CFG["envs"].get(env, "")).rstrip("/")
     if not h:
-        fail(f"no host for env '{env}': add it under envs: in {PATH} or pass --host")
+        fail("no_host", f"no host for env '{env}'", f"add '{env}: <url>' under envs: in {PATH}, or pass --host")
     return h
 
 
@@ -51,5 +60,5 @@ def repo_path(kind: str, env: str) -> Path:
     """Path of a manifest folder/file in the git repo. Fails if repo.dir is not set."""
     base = CFG["repo"].get("dir")
     if not base:
-        fail(f"this command compares with git: set repo.dir in {PATH}")
+        fail("no_repo", "this command compares with git, but repo.dir is not set", f"set repo.dir in {PATH}")
     return Path(base).expanduser() / CFG["repo"][kind].format(env=env)

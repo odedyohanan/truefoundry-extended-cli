@@ -2,17 +2,18 @@
 from __future__ import annotations
 
 from collections import Counter
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from .. import api
 from ..auth import http_client
 from ..out import emit, table
 
+WINDOW = "7d"
 SKIP = {"virtual-model", "guardrail-config-group"}
 
 
 def add(p):
-    p.add_argument("--days", "-d", type=float, default=7, help="window in days, decimals OK (0.0834 = 2 h)")
+    pass
 
 
 def run(args) -> int:
@@ -20,12 +21,12 @@ def run(args) -> int:
     names = sorted({f"{a['name']}/{i['name']}" for a in api.provider_accounts(http) if a["provider"] not in SKIP
                     for i in (a.get("manifest") or {}).get("integrations", []) if i.get("name")})
     end = datetime.now(timezone.utc)
-    start = end - timedelta(days=args.days)
+    start = end - args.window
     calls, last = Counter(), {}
     for i in range(0, len(names), 50):
         flt = {"filters": [{"spanAttributeKey": "tfy.model.requested_model_name", "operator": "IN",
                             "value": names[i:i + 50]}]}
-        for span in api.fetch_spans(http, start, end, flt):
+        for span in api.fetch_spans(http, start, end, flt)[0]:
             if api.is_model_span(span):
                 continue
             attrs = span.get("spanAttributes") or {}

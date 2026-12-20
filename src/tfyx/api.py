@@ -95,8 +95,8 @@ def _fetch_slice(http, body: dict, max_spans: int | None) -> tuple[list, bool]:
 
 
 def fetch_spans(http, start: datetime, end: datetime, extra: dict | None = None,
-                max_spans: int | None = None) -> list:
-    """All spans in [start, end) matching `extra` (filters, spanIds, ...)."""
+                max_spans: int | None = None) -> tuple[list, bool]:
+    """(spans in [start, end) matching `extra`, truncated?). Truncated = stopped at max_spans."""
     slice_len = min(SLICE, max(timedelta(minutes=5), (end - start) / WORKERS))
     slices, t = [], start
     while t < end:
@@ -115,9 +115,15 @@ def fetch_spans(http, start: datetime, end: datetime, extra: dict | None = None,
                 print(f"  ... {done}/{len(slices)} slices, {len(spans)} spans", file=sys.stderr)
     if max_spans is not None and len(spans) > max_spans:
         spans, truncated = spans[:max_spans], True
-    if truncated:
-        print(f"WARNING: stopped at --max-spans {max_spans}. Counts are partial.", file=sys.stderr)
-    return spans
+    return spans, truncated
+
+
+def partial(truncated: bool, max_spans: int | None) -> dict:
+    """Completeness fields for a result built from fetch_spans."""
+    if not truncated:
+        return {"complete": True}
+    return {"complete": False,
+            "partial": f"stopped at --max-spans {max_spans}; counts are too low. Raise --max-spans or shorten --since"}
 
 
 def fetch_parents(http, children: list, start: datetime, end: datetime) -> dict:

@@ -1,26 +1,28 @@
-"""Every model one caller used in the last N days: request type, what it asked for,
+"""Every model one caller used in the --since window (default 7d): request type, what it asked for,
 which model served it, count, last call."""
 from __future__ import annotations
 
 from collections import Counter
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from .. import api
 from ..auth import http_client
 from ..out import emit, table
 
 
+WINDOW = "7d"
+
+
 def add(p):
     p.add_argument("--caller", "-c", required=True, help="bare slug: user email or virtual account name (no type: prefix)")
-    p.add_argument("--days", "-d", type=float, default=7, help="window in days, decimals OK (0.0834 = 2 h)")
 
 
 def run(args) -> int:
     http = http_client(args.env, args.host)
     end = datetime.now(timezone.utc)
-    start = end - timedelta(days=args.days)
+    start = end - args.window
     calls, last = Counter(), {}
-    for span in api.fetch_spans(http, start, end, {"createdBySubjectSlugs": [args.caller]}):
+    for span in api.fetch_spans(http, start, end, {"createdBySubjectSlugs": [args.caller]})[0]:
         attrs = span.get("spanAttributes") or {}
         if api.is_model_span(span) or not (attrs.get("tfy.model.name") or api.requested_model(attrs)):
             continue  # count each gateway request once (its request span)

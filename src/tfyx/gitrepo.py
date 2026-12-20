@@ -22,10 +22,10 @@ def virtual_models(env: str) -> dict[str, dict]:
 def virtual_model(env: str, name: str) -> dict:
     path = repo_path("virtual_models", env) / f"{name}.yaml"
     if not path.exists():
-        fail(f"{path} not found")
+        fail("not_found", f"{name}: no file {path}", "use the virtual model name: the part before / in `tfyx routing -e <env> -a --fields model`")
     vm = [d for d in _docs(path) if d.get("type") == VM_TYPE and d.get("name") == name]
     if len(vm) != 1:
-        fail(f"{path.name}: expected one virtual-model document named {name}")
+        fail("bad_manifest", f"{path.name}: expected one virtual-model document named {name}", "fix the file in git")
     return vm[0]
 
 

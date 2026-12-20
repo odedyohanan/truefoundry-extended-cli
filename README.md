@@ -17,7 +17,23 @@ tfyx answers them from the terminal:
 - Delete a secret group nothing uses any more.
 
 Read commands are safe. The two WRITE commands only preview unless you add `--yes`.
-For agents and scripts: see [AGENTS.md](AGENTS.md) (one table, `--json` output).
+
+## Built for coding agents
+
+tfyx is designed to be used by AI coding agents, including small models, with as few
+tokens, tool calls and guesses as possible:
+
+- **One short guide.** `tfyx guide` prints [AGENTS.md](AGENTS.md) from the installed
+  package: every command, flag and JSON key in about 600 tokens. `tfyx -h` points to it.
+- **Ask only for what you need.** `--summary` (counts and totals only), `--fields a,b`
+  (selected keys), `--limit N` (top N rows by calls). One-line JSON with `--json`.
+- **Complete or not, said plainly.** Every JSON result has `complete`; when it is
+  `false`, `partial` says why and how to get the full answer.
+- **Errors an agent can act on.** Exit 2 prints `{"error":{"code","message","fix"}}`.
+- **One way to say time.** `--since 30m`, `2h`, `7d` on every time-based command.
+- **Safe by default.** Write commands preview unless given `--yes`.
+
+[Measured with Haiku](docs/agent-eval.md): same tasks, old vs new interface.
 
 ## Security notes
 
@@ -60,17 +76,18 @@ what is saved. Delete the folder to forget all of them.
 
 ```bash
 tfyx logins
-tfyx routing -e dev                       # live virtual models vs git
-tfyx traffic -e prod -m 60 -w old-account # last hour of calls; flag one account
-tfyx callers -e prod -a old-account -d 7  # who still uses it
-tfyx usage -e prod -c my-service
+tfyx routing -e dev                           # live virtual models vs git
+tfyx traffic -e prod --since 1h -w old-account # last hour of calls; flag one account
+tfyx callers -e prod -a old-account --since 7d # who still uses it
+tfyx usage -e prod -c my-service --summary     # totals only, as JSON
 tfyx guardrails -e dev -g my-guardrail-group
 tfyx smoke -e dev my-model
 tfyx resave -e dev my-model               # dry run; add --yes to apply
 tfyx secret-group-delete -e dev --fqn my-tenant:old-group
 ```
 
-Add `--json` to any command for machine-readable output.
+Add `--json` to any command for machine-readable output. The old `-m MINUTES` and
+`-d DAYS` flags still work; `--since` replaces them.
 
 ## Notes
 

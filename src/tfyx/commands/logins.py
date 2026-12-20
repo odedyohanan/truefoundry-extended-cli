@@ -10,7 +10,7 @@ from ..out import emit, table
 
 
 def add(p):
-    p.add_argument("--json", action="store_true", help="one-line JSON output")
+    pass
 
 
 def _expiry(token: str) -> datetime:

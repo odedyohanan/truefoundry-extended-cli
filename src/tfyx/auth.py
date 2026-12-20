@@ -48,10 +48,10 @@ def http_client(env: str, host_override: str | None = None):
         # Give the saved login to the SDK as TFY_HOST/TFY_API_KEY; credentials.json stays untouched.
         path = SAVED / f"{env}.json"
         if not path.exists():
-            fail(f"no saved login for {env}. Run once: tfy login --host {expected}")
+            fail("no_login", f"no saved login for {env}", f"user runs: tfy login --host {expected}")
         saved = json.loads(path.read_text())
         if saved.get("host") != expected:
-            fail(f"saved login for {env} is for {saved.get('host')}. Run: tfy login --host {expected}")
+            fail("no_login", f"saved login for {env} is for {saved.get('host')}", f"user runs: tfy login --host {expected}")
         from truefoundry.common.auth_service_client import AuthServiceClient
         from truefoundry.common.entities import Token
 
@@ -60,7 +60,7 @@ def http_client(env: str, host_override: str | None = None):
             try:
                 token = AuthServiceClient.from_tfy_host(tfy_host=expected).refresh_token(token, expected)
             except Exception:  # noqa: BLE001
-                fail(f"saved login for {env} has expired. Run: tfy login --host {expected}")
+                fail("login_expired", f"saved login for {env} has expired", f"user runs: tfy login --host {expected}")
             save(env, {"host": expected, "access_token": token.access_token, "refresh_token": token.refresh_token})
             print(f"(renewed the saved login for {env})", file=sys.stderr)
         os.environ["TFY_HOST"] = expected

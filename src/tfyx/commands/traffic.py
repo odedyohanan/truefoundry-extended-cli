@@ -1,33 +1,34 @@
-"""Real gateway calls in the last N minutes: by virtual model, routing type, final target,
+"""Real gateway calls in the --since window (default 30m): by virtual model, routing type, final target,
 gateway zone. Flags calls reaching a watched account and stale routing (a gateway zone
 serving routing that no longer matches the live config)."""
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from .. import api
 from ..auth import http_client
 from ..out import emit, table
 
 WATCH = True
+WINDOW = "30m"
 
 
 def add(p):
-    p.add_argument("--minutes", "-m", type=int, default=30)
-    p.add_argument("--max-spans", type=int, default=20000, help="stop after this many spans")
+    p.add_argument("--max-spans", type=int, default=200000, help="stop after this many spans (safety cap)")
 
 
 def run(args) -> int:
     http = http_client(args.env, args.host)
     live = api.virtual_models(a["manifest"] for a in api.provider_accounts(http))
     end = datetime.now(timezone.utc)
-    start = end - timedelta(minutes=args.minutes)
+    start = end - args.window
     watch = tuple(f"{w}/" for w in args.watch)
     vm_accounts = {k.split("/")[0] for k in live}
     via_vm, direct, stale, callers = Counter(), Counter(), defaultdict(int), Counter()
     last: dict[str, str] = {}
-    for span in api.fetch_spans(http, start, end, max_spans=args.max_spans):
+    spans, cut = api.fetch_spans(http, start, end, max_spans=args.max_spans)
+    for span in spans:
         attrs = span.get("spanAttributes") or {}
         model = attrs.get("tfy.model.name")
         if not model or api.is_model_span(span):
@@ -52,7 +53,10 @@ def run(args) -> int:
             callers[(target, "via_vm" if is_vm else "direct", api.caller(span))] += 1
 
     data = {
+        **api.partial(cut, args.max_spans),
         "env": args.env, "start": api.iso(start), "end": api.iso(end),
+        "via_vm_calls": sum(via_vm.values()), "direct_calls": sum(direct.values()),
+        "stale_calls": sum(stale.values()),
         "via_vm": [{"model": vm, "routing": r, "target": t, "zone": z, "calls": n, "watched": t.startswith(watch)}
                    for (vm, r, t, z), n in sorted(via_vm.items())],
         "direct": [{"model": m, "zone": z, "calls": n, "watched": m.startswith(watch)}
