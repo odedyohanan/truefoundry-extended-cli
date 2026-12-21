@@ -7,6 +7,18 @@ from ..auth import http_client
 from ..out import emit, table
 
 
+CHECK = True
+
+
+def _group_issues(g: dict):
+    """A group with only its non-matching guardrails; None if live+git and all match."""
+    bad = [r for r in g["guardrails"] if r["state"] != "same"]
+    return {**g, "guardrails": bad} if bad or not (g["live"] and g["git"]) else None
+
+
+ISSUES = {"groups": _group_issues}
+
+
 def add(p):
     p.add_argument("--group", "-g", action="append", help="only these groups (repeatable)")
 
@@ -49,7 +61,8 @@ def run(args) -> int:
             rows.append({"guardrail": iname, **(lv or gv), "state": state})
         groups.append({"group": name, "live": bool(acct), "git": name in git,
                        "updated": acct.get("updatedAt"), "guardrails": rows})
-    data = {"env": args.env, "live": len(live), "git": len(git), "groups": groups, "diffs": diffs}
+    same = sum(r["state"] == "same" for g in groups for r in g["guardrails"])
+    data = {"env": args.env, "live": len(live), "git": len(git), "same": same, "diffs": diffs, "groups": groups}
 
     def text(d):
         print(f"Guardrail groups in {d['env']}: live={d['live']} git={d['git']}")
@@ -59,5 +72,5 @@ def run(args) -> int:
             table(g["guardrails"], ["guardrail", "type", "threshold", "operation", "enforcing", "categories", "state"])
         print("\nOK: live matches git" if not diffs else f"\n{diffs} difference(s) from git")
 
-    emit(args, data, text)
+    emit(args, data, text, ISSUES)
     return 1 if diffs else 0

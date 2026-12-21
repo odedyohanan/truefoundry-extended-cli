@@ -13,6 +13,14 @@ from ..auth import http_client
 from ..out import emit, table
 
 WATCH = True
+CHECK = True
+
+
+def _ok(r: dict) -> bool:
+    return isinstance(r.get("status"), int) and r["status"] < 300 and not r.get("note")
+
+
+ISSUES = {"rows": lambda r: not _ok(r) and r.get("status") != "skip"}
 
 
 def add(p):
@@ -71,5 +79,5 @@ def run(args) -> int:
         table(d["rows"], ["model", "status", "resolved", "region", "secs", "candidates", "note"])
         print(f"\n{'OK: all calls succeeded, no watched account in routing' if rc == 0 else 'FLAGGED'}")
 
-    emit(args, {"env": args.env, "rows": rows, "flagged": bool(rc)}, text)
+    emit(args, {"env": args.env, "ok": sum(map(_ok, rows)), "flagged": bool(rc), "rows": rows}, text, ISSUES)
     return rc

@@ -102,27 +102,31 @@ def fetch_spans(http, start: datetime, end: datetime, extra: dict | None = None,
     while t < end:
         slices.append((t, min(t + slice_len, end)))
         t += slice_len
-    spans, truncated, done = [], False, 0
+    results: list = [None] * len(slices)
     with ThreadPoolExecutor(max_workers=min(WORKERS, len(slices)) or 1) as pool:
-        futures = [pool.submit(_fetch_slice, http, {**_base(extra), "startTime": iso(a), "endTime": iso(b)}, max_spans)
-                   for a, b in slices]
-        for fut in as_completed(futures):
-            got, cut = fut.result()
-            spans += got
-            truncated |= cut
-            done += 1
+        futures = {pool.submit(_fetch_slice, http, {**_base(extra), "startTime": iso(a), "endTime": iso(b)},
+                               max_spans): i for i, (a, b) in enumerate(slices)}
+        for done, fut in enumerate(as_completed(futures), 1):
+            results[futures[fut]] = fut.result()
             if sys.stderr.isatty() and len(slices) >= 24 and (done % max(1, len(slices) // 10) == 0 or done == len(slices)):
-                print(f"  ... {done}/{len(slices)} slices, {len(spans)} spans", file=sys.stderr)
+                print(f"  ... {done}/{len(slices)} slices", file=sys.stderr)
+    return merge(results, max_spans)
+
+
+def merge(results: list[tuple[list, bool]], max_spans: int | None) -> tuple[list, bool]:
+    """Join per-slice results in time order (not finish order), so a cut is deterministic."""
+    spans = [s for got, _ in results for s in got]
+    truncated = any(cut for _, cut in results)
     if max_spans is not None and len(spans) > max_spans:
         spans, truncated = spans[:max_spans], True
     return spans, truncated
 
 
 def partial(truncated: bool, max_spans: int | None) -> dict:
-    """Completeness fields for a result built from fetch_spans."""
+    """Completeness fields for a result built from fetch_spans. `reason` is a stable code."""
     if not truncated:
         return {"complete": True}
-    return {"complete": False,
+    return {"complete": False, "reason": "max_spans_reached",
             "partial": f"stopped at --max-spans {max_spans}; counts are too low. Raise --max-spans or shorten --since"}
 
 

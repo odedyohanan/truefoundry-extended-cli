@@ -1,5 +1,5 @@
 """tfyx: TrueFoundry AI Gateway checks the `tfy` CLI lacks.
-Agents: run `tfyx guide` once (short), then use --json. Exit: 0 ok, 1 finding, 2 error."""
+Agents: run `tfyx agent-guide` once (short), then use --json. Exit: 0 ok, 1 finding, 2 error."""
 from __future__ import annotations
 
 import argparse
@@ -12,7 +12,7 @@ from . import config
 
 # command -> (module in tfyx/commands/, one-line help)
 COMMANDS = {
-    "guide": ("guide", "print the agent guide (all commands, flags, JSON keys)"),
+    "agent-guide": ("guide", "print the agent guide (all commands, flags, JSON keys); alias: guide"),
     "logins": ("logins", "saved logins per env (local, no network)"),
     "routing": ("routing", "live virtual models vs git"),
     "traffic": ("traffic", "gateway calls in a time window, stale routing"),
@@ -54,6 +54,7 @@ def main() -> None:
     shaping.add_argument("--fields", type=lambda s: [f for f in s.split(",") if f],
                          help="JSON; keep only these row keys, comma-separated")
     shaping.add_argument("--limit", type=int, help="at most N rows per list (top N by calls)")
+    shaping.add_argument("--issues-only", action="store_true", help="only rows that need attention")
     watch = Parser(add_help=False)
     watch.add_argument("--watch", "-w", action="append",
                        help="provider account to flag (repeatable; default: config watch:)")
@@ -63,12 +64,17 @@ def main() -> None:
     mods = {}
     for name, (mod, help_) in COMMANDS.items():
         m = mods[name] = importlib.import_module(f".commands.{mod}", __package__)
-        parents = [] if name in ("guide", "logins") else [common]
-        if name != "guide":
+        parents = [] if name in ("agent-guide", "logins") else [common]
+        if name != "agent-guide":
             parents.append(shaping)
         if getattr(m, "WATCH", False):
             parents.append(watch)
-        p = sub.add_parser(name, help=help_, description=help_, parents=parents)
+        aliases = ["guide"] if name == "agent-guide" else []
+        p = sub.add_parser(name, help=help_, description=help_, parents=parents, aliases=aliases)
+        for a in aliases:
+            mods[a] = m
+        if getattr(m, "CHECK", False):  # check commands show only issues unless --all
+            p.add_argument("--all", "-a", "-v", action="store_true", help="also rows without issues")
         if getattr(m, "WINDOW", None):
             p.add_argument("--since", "-s", type=duration,
                            help=f"window back from now: 30m, 2h, 7d (default {m.WINDOW})")
@@ -76,8 +82,9 @@ def main() -> None:
             p.add_argument("--days", "-d", type=float, help=argparse.SUPPRESS)
         m.add(p)
     args = parser.parse_args()
-    if args.cmd != "guide":
+    if hasattr(args, "json"):
         args.json = args.json or args.summary or bool(args.fields)
+        args.issues_only = args.issues_only or (getattr(mods[args.cmd], "CHECK", False) and not args.all)
     if hasattr(args, "watch"):
         args.watch = args.watch or list(config.CFG["watch"])
     if getattr(mods[args.cmd], "WINDOW", None):

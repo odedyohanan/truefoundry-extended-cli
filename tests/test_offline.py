@@ -123,3 +123,98 @@ def test_json_errors(tmp_path):
 def test_guide_prints_agents_md(tmp_path):
     res = _cli(tmp_path, "guide")
     assert res.returncode == 0 and "--since" in res.stdout
+
+
+# --- review round 2: regression tests ---
+import time  # noqa: E402
+from datetime import datetime, timezone  # noqa: E402
+
+from tfyx.commands import callers, policies, routing  # noqa: E402
+from tfyx.commands import guardrails as gr  # noqa: E402
+
+
+def test_merge_is_time_ordered_and_cut_deterministic():
+    results = [([1, 2], False), ([3, 4], True), ([5], False)]
+    assert api.merge(results, None) == ([1, 2, 3, 4, 5], True)
+    assert api.merge(results, 3) == ([1, 2, 3], True)
+
+
+def test_fetch_spans_ignores_finish_order(monkeypatch):
+    def fake(http, body, max_spans):  # earlier slices finish last
+        t = body["startTime"]
+        time.sleep(0.05 if t.endswith("00:00.000Z") else 0)
+        return [t], False
+    monkeypatch.setattr(api, "_fetch_slice", fake)
+    start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    spans, cut = api.fetch_spans(None, start, start + timedelta(hours=3))
+    assert spans == sorted(spans) and len(spans) == 8 and not cut
+
+
+def test_partial_has_reason_code():
+    assert api.partial(True, 5)["reason"] == "max_spans_reached"
+
+
+def test_issues_filter_hides_ok_rows_and_counts_them():
+    d = out.shape({"rows": [{"flags": []}, {"flags": ["X"]}]}, issues=routing.ISSUES)
+    assert d["rows"] == [{"flags": ["X"]}] and d["hidden"] == {"rows": 1}
+
+
+def test_guardrail_groups_issue_view():
+    ok = {"group": "a", "live": True, "git": True, "guardrails": [{"guardrail": "x", "state": "same"}]}
+    bad = {"group": "b", "live": True, "git": True,
+           "guardrails": [{"guardrail": "y", "state": "same"}, {"guardrail": "z", "state": "MISSING_LIVE"}]}
+    d = out.shape({"groups": [ok, bad]}, issues=gr.ISSUES)
+    assert [g["group"] for g in d["groups"]] == ["b"] and d["groups"][0]["guardrails"] == [bad["guardrails"][1]]
+
+
+def test_smoke_issues():
+    rows = [{"status": 200}, {"status": 400, "note": "x"}, {"status": "skip"}, {"status": "ERR", "note": "t"}]
+    assert [r["status"] for r in out.shape({"rows": rows}, issues=smoke.ISSUES)["rows"]] == [400, "ERR"]
+
+
+def test_routing_diff_names_the_change():
+    live = ("latency", (("a/m", 1, False), ("b/m", 2, True), ("c/m", None, False)))
+    git = ("weight", (("a/m", 2, False), ("b/m", 2, False), ("d/m", None, False)))
+    assert routing.diff(live, git) == ["type live=latency git=weight", "a/m: priority live=1 git=2",
+                                       "b/m: fallback live=True git=False", "c/m: only live", "d/m: only git"]
+
+
+def test_callers_missing_parent_is_unknown_not_via_vm():
+    assert callers.how_called({}, {"vm"}) == "unknown"
+    assert callers.how_called({"spanAttributes": {"tfy.model.requested_model_name": "acc/m"}}, {"vm"}) \
+        == "DIRECT (asked for acc/m)"
+    rows = [{"how": "unknown", "calls": 2}, {"how": "via vm", "calls": 5}, {"how": "DIRECT (asked for x)", "calls": 1}]
+    s = callers.split(rows)
+    assert (s["unknown_calls"], s["direct_calls"], len(s["via_vm"])) == (2, 1, 1)
+
+
+def test_policies_rule_diff_values():
+    live = {"llm_input_guardrails": ["g/a", "g/b"], "when": {"x": 1}}
+    git = {"llm_input_guardrails": ["g/a", "g/c"], "when": {"x": 2}}
+    assert policies.rule_diff(live, git, ["llm_input_guardrails", "when"]) == [
+        "llm_input_guardrails: only live ['g/b']; only git ['g/c']", 'when: live={"x":1} git={"x":2}']
+
+
+def test_agent_guide_and_alias(tmp_path):
+    for cmd in ("agent-guide", "guide"):
+        res = _cli(tmp_path, cmd)
+        assert res.returncode == 0 and "issues" in res.stdout
+
+
+def test_check_commands_accept_all_flag(tmp_path):
+    for cmd in ("routing", "guardrails", "policies", "smoke"):
+        res = _cli(tmp_path, cmd, "-e", "nope", "-a", "--json")
+        assert json.loads(res.stdout)["error"]["code"] == "no_host"  # parsed fine, failed later on env
+
+
+def test_traffic_reports_spans_scanned(monkeypatch, capsys):
+    from tfyx.commands import traffic
+    monkeypatch.setattr(traffic, "http_client", lambda *a: None)
+    monkeypatch.setattr(api, "provider_accounts", lambda http: [])
+    spans = [{"spanAttributes": {"tfy.model.name": "p/m"}, "timestamp": "t"}, {"spanAttributes": {}}]
+    monkeypatch.setattr(api, "fetch_spans", lambda *a, **k: (spans, False))
+    args = SimpleNamespace(env="e", host=None, window=timedelta(minutes=5), watch=[], max_spans=9,
+                           json=True, summary=False, fields=None, limit=None, issues_only=False)
+    traffic.run(args)
+    d = json.loads(capsys.readouterr().out)
+    assert d["complete"] is True and d["spans_scanned"] == 2 and d["max_spans"] == 9 and d["direct_calls"] == 1

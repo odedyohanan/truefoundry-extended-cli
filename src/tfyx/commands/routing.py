@@ -8,10 +8,12 @@ from ..auth import http_client
 from ..out import emit, table
 
 WATCH = True
+CHECK = True
+ISSUES = {"rows": lambda r: r["flags"]}
 
 
 def add(p):
-    p.add_argument("--all", "-a", "-v", action="store_true", help="list every virtual model, not only flagged")
+    pass
 
 
 def run(args) -> int:
@@ -32,9 +34,11 @@ def run(args) -> int:
             flags.append("DIFFERS_FROM_GIT")
         if lv and any(t[0].startswith(watch) for t in lv[1]):
             flags.append("TARGETS_WATCHED")
-        if flags or args.all:
-            rtype, targets = lv or gv
-            rows.append({"model": key, "routing": rtype, "targets": [t[0] for t in targets], "flags": flags})
+        rtype, targets = lv or gv
+        row = {"model": key, "routing": rtype, "targets": [t[0] for t in targets], "flags": flags}
+        if lv and gv and lv != gv:
+            row["diff"] = diff(lv, gv)
+        rows.append(row)
     flagged = sum(bool(r["flags"]) for r in rows)
     data = {
         "env": args.env,
@@ -48,8 +52,26 @@ def run(args) -> int:
         for w, present in d["watched_present"].items():
             print(f"  watched account '{w}': {'PRESENT' if present else 'absent'}")
         print(f"\nVirtual models: live={d['live']} git={d['git']}")
-        table(d["rows"], ["model", "routing", "targets", "flags"])
+        table(d["rows"], ["model", "routing", "targets", "flags", "diff"])
         print(f"\n{'OK: live matches git' if not flagged else f'FLAGGED: {flagged} virtual model(s)'}")
 
-    emit(args, data, text)
+    emit(args, data, text, ISSUES)
     return 1 if flagged else 0
+
+
+def diff(live: tuple, git: tuple) -> list[str]:
+    """What differs between two norm_routing() tuples, e.g. 'a/m: priority live=1 git=2'."""
+    out = [] if live[0] == git[0] else [f"type live={live[0]} git={git[0]}"]
+    lt = {t: (p, fb) for t, p, fb in live[1]}
+    gt = {t: (p, fb) for t, p, fb in git[1]}
+    for t in sorted(lt.keys() | gt.keys()):
+        if t not in gt:
+            out.append(f"{t}: only live")
+        elif t not in lt:
+            out.append(f"{t}: only git")
+        else:
+            if lt[t][0] != gt[t][0]:
+                out.append(f"{t}: priority live={lt[t][0]} git={gt[t][0]}")
+            if lt[t][1] != gt[t][1]:
+                out.append(f"{t}: fallback live={lt[t][1]} git={gt[t][1]}")
+    return out

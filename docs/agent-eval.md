@@ -53,3 +53,37 @@ split input and output tokens.
   `routing -a`, busy tenants), which this task set did not stress.
 - Tool calls vary more between runs than between versions (9 vs 15 in the new runs).
 - 2 runs per version is a small sample; treat the numbers as direction, not precision.
+
+## Round 2: review fixes
+
+Changes: truncation reported in every span command (`complete:false`, `reason`), slices merged
+in time order, issues-only output for check commands (`-a` for all), routing `diff`,
+callers `unknown` bucket, `tfyx agent-guide`. Same 8 tasks, same prompt, 2 runs each.
+
+| version | correct | tokens | tool calls | time |
+|---|---|---|---|---|
+| previous release, run A | 8/8 | 69,795 | 8 | 318 s |
+| previous release, run B | 8/8 | 69,541 | 13 | 455 s |
+| review fixes, run A | 8/8 | 72,580 | 13 | 375 s |
+| review fixes, run B | 7/8 | 75,908 | 11 | 548 s |
+| + `spans_scanned`, agent line, run A | 8/8 | 70,710 | 14 | 116 s |
+| + `spans_scanned`, agent line, run B | 8/8 | 71,972 | 15 | 115 s |
+
+- The miss in "review fixes, run B": it re-ran the 24 h query with `--max-spans 5000`, got
+  `complete:false`, and stopped trusting the right answer. The cap counts spans, not calls
+  (about 40 spans per call here), and the output did not say how many spans were read.
+  Fix: `traffic` now returns `spans_scanned` and `max_spans`, and the guide says
+  `complete:true` is final. Both later runs read it and did not re-check.
+- The "review fixes" runs also read extra docs. Fix: one line at the top of the README sends
+  agents to `tfyx agent-guide` only.
+- Tokens stayed about the same as the previous release (+2%). The gain is correctness:
+  partial data is never shown as final, and missing data is `unknown` instead of being
+  counted as fine.
+- Times are not comparable: the first four runs ran at the same time and shared the tenant.
+
+## Column format (rejected)
+
+Tried `{"cols":[...],"rows":[[...]]}` in place of a list of objects. Output was 21% smaller
+(15,087 → 11,875 bytes on a sample), but one Haiku run with 8 questions over the same data
+answered 7/8 (one count off by one) against 8/8 for the normal format, at the same total
+tokens (66,770 vs 66,400). The normal format stays.

@@ -1,5 +1,7 @@
 # tfyx: extra commands for the TrueFoundry CLI
 
+**Coding agents:** run `tfyx agent-guide` and read only that. It is the full usage guide.
+
 > [!WARNING]
 > **For local use only. Do not use it in CI/CD pipelines.**
 > This is a new personal project. It has not had a security review and is not
@@ -23,7 +25,7 @@ Read commands are safe. The two WRITE commands only preview unless you add `--ye
 tfyx is designed to be used by AI coding agents, including small models, with as few
 tokens, tool calls and guesses as possible:
 
-- **One short guide.** `tfyx guide` prints [AGENTS.md](AGENTS.md) from the installed
+- **One short guide.** `tfyx agent-guide` prints [AGENTS.md](AGENTS.md) from the installed
   package: every command, flag and JSON key in about 600 tokens. `tfyx -h` points to it.
 - **Ask only for what you need.** `--summary` (counts and totals only), `--fields a,b`
   (selected keys), `--limit N` (top N rows by calls). One-line JSON with `--json`.

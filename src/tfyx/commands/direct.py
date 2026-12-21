@@ -22,11 +22,13 @@ def run(args) -> int:
                     for i in (a.get("manifest") or {}).get("integrations", []) if i.get("name")})
     end = datetime.now(timezone.utc)
     start = end - args.window
-    calls, last = Counter(), {}
+    calls, last, cut = Counter(), {}, False
     for i in range(0, len(names), 50):
         flt = {"filters": [{"spanAttributeKey": "tfy.model.requested_model_name", "operator": "IN",
                             "value": names[i:i + 50]}]}
-        for span in api.fetch_spans(http, start, end, flt)[0]:
+        spans, c = api.fetch_spans(http, start, end, flt)
+        cut |= c
+        for span in spans:
             if api.is_model_span(span):
                 continue
             attrs = span.get("spanAttributes") or {}
@@ -35,7 +37,7 @@ def run(args) -> int:
             last[key] = max(last.get(key, ""), span.get("timestamp", ""))
     rows = [{"caller": w, "model": m, "calls": n, "last_call": last[(w, m)][:19]}
             for (w, m), n in sorted(calls.items(), key=lambda kv: (kv[0][0], -kv[1]))]
-    data = {"env": args.env, "start": api.iso(start), "end": api.iso(end),
+    data = {**api.partial(cut, None), "env": args.env, "start": api.iso(start), "end": api.iso(end),
             "requests": sum(calls.values()), "callers": len({r["caller"] for r in rows}), "rows": rows}
 
     def text(d):

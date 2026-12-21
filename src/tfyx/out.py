@@ -1,13 +1,27 @@
-"""Output. Commands build one dict and call emit(); shaping flags are applied here, once:
---limit N (top N rows by calls), --fields a,b (row keys), --summary (lists -> counts).
---fields/--summary imply --json. Every JSON result has "complete" (false = partial data)."""
+"""Output. Commands build one dict and call emit(); shaping is applied here, once, in this order:
+issues (drop OK rows; `hidden` counts them) -> --limit N (top N by calls; `omitted`) -> --fields
+-> --summary (lists -> counts). Every JSON result has "complete"."""
 from __future__ import annotations
 
 import json
 
 
-def shape(data: dict, limit: int | None = None, fields: list[str] | None = None, summary: bool = False) -> dict:
+def shape(data: dict, limit: int | None = None, fields: list[str] | None = None, summary: bool = False,
+          issues: dict | None = None) -> dict:
+    """issues: {list key: fn(row) -> falsy (drop) | True (keep) | dict (keep this pruned row)}."""
     data = {"complete": True, **data}
+    if issues:
+        hidden = {}
+        for k, keep in issues.items():
+            rows, kept = data.get(k) or [], []
+            for r in rows:
+                v = keep(r)
+                if v:
+                    kept.append(v if isinstance(v, dict) else r)
+            if len(kept) < len(rows):
+                data[k], hidden[k] = kept, len(rows) - len(kept)
+        if hidden:
+            data["hidden"] = hidden
     if limit is not None:
         omitted = {}
         for k, v in data.items():
@@ -37,14 +51,18 @@ def _pick(obj, keep: set):
     return obj
 
 
-def emit(args, data: dict, text) -> None:
-    data = shape(data, getattr(args, "limit", None), getattr(args, "fields", None), getattr(args, "summary", False))
+def emit(args, data: dict, text, issues: dict | None = None) -> None:
+    """issues: per-list OK filters, applied when args.issues_only (default for check commands)."""
+    data = shape(data, getattr(args, "limit", None), getattr(args, "fields", None), getattr(args, "summary", False),
+                 issues if getattr(args, "issues_only", False) else None)
     if getattr(args, "json", False):
         print(json.dumps(data, separators=(",", ":"), default=str))
         return
     text(data)
     if not data["complete"]:
         print(f"\nPARTIAL: {data.get('partial')}")
+    for k, n in (data.get("hidden") or {}).items():
+        print(f"({n} {k} rows without issues hidden)")
     for k, n in (data.get("omitted") or {}).items():
         print(f"(--limit: {n} more {k} rows not shown)")
 

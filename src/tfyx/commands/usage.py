@@ -22,7 +22,8 @@ def run(args) -> int:
     end = datetime.now(timezone.utc)
     start = end - args.window
     calls, last = Counter(), {}
-    for span in api.fetch_spans(http, start, end, {"createdBySubjectSlugs": [args.caller]})[0]:
+    spans, cut = api.fetch_spans(http, start, end, {"createdBySubjectSlugs": [args.caller]})
+    for span in spans:
         attrs = span.get("spanAttributes") or {}
         if api.is_model_span(span) or not (attrs.get("tfy.model.name") or api.requested_model(attrs)):
             continue  # count each gateway request once (its request span)
@@ -32,7 +33,7 @@ def run(args) -> int:
         last[key] = max(last.get(key, ""), span.get("timestamp", ""))
     rows = [{"type": k, "asked_for": a, "served_by": s, "calls": n, "last_call": last[(k, a, s)][:19]}
             for (k, a, s), n in sorted(calls.items(), key=lambda kv: -kv[1])]
-    data = {"env": args.env, "caller": args.caller, "start": api.iso(start), "end": api.iso(end),
+    data = {**api.partial(cut, None), "env": args.env, "caller": args.caller, "start": api.iso(start), "end": api.iso(end),
             "requests": sum(calls.values()), "rows": rows}
 
     def text(d):

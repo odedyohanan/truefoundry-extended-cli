@@ -12,6 +12,8 @@ from ..out import emit, table
 
 WATCH = True
 WINDOW = "30m"
+# --issues-only: watched targets, stale routing, watched callers
+ISSUES = {"via_vm": lambda r: r["watched"], "direct": lambda r: r["watched"]}
 
 
 def add(p):
@@ -55,6 +57,7 @@ def run(args) -> int:
     data = {
         **api.partial(cut, args.max_spans),
         "env": args.env, "start": api.iso(start), "end": api.iso(end),
+        "spans_scanned": len(spans), "max_spans": args.max_spans,
         "via_vm_calls": sum(via_vm.values()), "direct_calls": sum(direct.values()),
         "stale_calls": sum(stale.values()),
         "via_vm": [{"model": vm, "routing": r, "target": t, "zone": z, "calls": n, "watched": t.startswith(watch)}
@@ -85,5 +88,5 @@ def run(args) -> int:
             table(d["watched_callers"], ["target", "how", "caller", "calls"])
         print(f"\n{'FLAGGED' if flagged else 'OK: no watched-account traffic, no stale routing'}")
 
-    emit(args, data, text)
+    emit(args, data, text, ISSUES)
     return 1 if flagged else 0

@@ -11,6 +11,8 @@ from ..auth import http_client
 from ..out import emit, table
 
 WATCH = True
+CHECK = True
+ISSUES = {"configs": lambda c: c.get("flag"), "rules": lambda r: r["state"] != "same"}
 CONFIGS = [
     "gateway-rate-limiting-config", "tenant-rate-limit-config/instances", "gateway-budget-config",
     "gateway-logging-config", "gateway-fallback-config", "gateway-load-balancing-config",
@@ -23,6 +25,23 @@ RULE_FIELDS = ["when", "llm_input_guardrails", "llm_output_guardrails",
 
 def add(p):
     pass
+
+
+def rule_diff(live: dict, git: dict, keys: list[str]) -> list[str]:
+    """Per differing field: items only in live / only in git (lists), else both values."""
+    def s(v):
+        return v if isinstance(v, str) else json.dumps(v, sort_keys=True, separators=(",", ":"))
+    out = []
+    for k in keys:
+        lv, gv = live.get(k), git.get(k)
+        if isinstance(lv or [], list) and isinstance(gv or [], list):
+            a, b = [s(x) for x in lv or []], [s(x) for x in gv or []]
+            only_l, only_g = [x for x in a if x not in b], [x for x in b if x not in a]
+            out.append(f"{k}: only live {only_l or '-'}; only git {only_g or '-'}" if only_l or only_g
+                       else f"{k}: same items, different order")
+        else:
+            out.append(f"{k}: live={s(lv)} git={s(gv)}")
+    return out
 
 
 def _norm(rule: dict, key: str) -> str:
@@ -66,10 +85,14 @@ def run(args) -> int:
             else:
                 diff = [k for k in RULE_FIELDS if _norm(lv, k) != _norm(gv, k)]
                 state = "same" if not diff else "DIFFERS: " + ",".join(diff)
+                if diff:
+                    rules.append({"rule": rid, "state": state, "diff": rule_diff(lv, gv, diff)})
+                    continue
             rules.append({"rule": rid, "state": state})
     flagged = (sum(bool(c.get("flag")) for c in configs) + len(accounts)
                + sum(r["state"] != "same" for r in rules))
-    data = {"env": args.env, "watch": args.watch, "configs": configs, "accounts": accounts,
+    data = {"env": args.env, "watch": args.watch, "configs_set": sum(c["state"] != "not set" for c in configs),
+            "rules_same": sum(r["state"] == "same" for r in rules), "configs": configs, "accounts": accounts,
             "rules": rules if git_rules is not None else None, "flagged": flagged}
 
     def text(d):
@@ -80,8 +103,8 @@ def run(args) -> int:
             table(d["accounts"], ["account", "provider", "watched"])
         if d["rules"] is not None:
             print("\nGuardrail rules: live vs git")
-            table(d["rules"], ["rule", "state"])
+            table(d["rules"], ["rule", "state", "diff"])
         print(f"\n{'OK' if not flagged else f'FLAGGED: {flagged}'}")
 
-    emit(args, data, text)
+    emit(args, data, text, ISSUES)
     return 1 if flagged else 0
