@@ -1,14 +1,14 @@
 """Real calls (a few tokens each): one tiny call per virtual model through the gateway, like
-the Playground. Uses your login, no API key. Chat: "Reply with OK"; embedding: /embeddings;
-names containing "audio": chat with audio output. Other model types are skipped. Shows the
-target the gateway picked (x-tfy-applied-rules), the Azure region (x-ms-region), and flags a
-watched account among the routing candidates."""
+the Playground. Without --yes nothing is sent: it only prints the requests. Uses your login, no API key.
+Chat: "Reply with OK"; embedding: /embeddings; names containing "audio": chat with audio output.
+Other model types are skipped. Shows the target the gateway picked (x-tfy-applied-rules),
+the Azure region (x-ms-region), and flags a watched account among the routing candidates."""
 from __future__ import annotations
 
 import json
 import time
 
-from .. import gitrepo
+from .. import config, gitrepo
 from ..auth import http_client
 from ..out import emit, table
 
@@ -20,11 +20,12 @@ def _ok(r: dict) -> bool:
     return isinstance(r.get("status"), int) and r["status"] < 300 and not r.get("note")
 
 
-ISSUES = {"rows": lambda r: not _ok(r) and r.get("status") != "skip"}
+ISSUES = {"rows": lambda r: not _ok(r) and r.get("status") not in ("skip", "preview")}
 
 
 def add(p):
     p.add_argument("names", nargs="*", help="virtual model names (default: all in git)")
+    p.add_argument("--yes", action="store_true", help="really send (costs tokens; default: only print the requests)")
 
 
 def request_for(model: str, types: set[str]) -> tuple[str, dict] | None:
@@ -62,7 +63,8 @@ def send(http, model: str, req: tuple[str, dict], watch: tuple = ()) -> tuple[di
 
 
 def run(args) -> int:
-    http = http_client(args.env, args.host)
+    config.host(args.env, args.host)
+    http = http_client(args.env, args.host) if args.yes else None
     watch = tuple(f"{w}/" for w in args.watch)
     git = gitrepo.virtual_models(args.env)
     rows, rc = [], 0
@@ -75,13 +77,20 @@ def run(args) -> int:
             req = request_for(model, types)
             if not req:
                 rows.append({"model": model, "status": "skip", "note": f"types {sorted(types)} not tested"}); continue
+            if not args.yes:
+                rows.append({"model": model, "status": "preview", "endpoint": req[0], "body": req[1]}); continue
             row, bad = send(http, model, req, watch)
             rows.append(row)
             rc |= bad
 
     def text(d):
-        table(d["rows"], ["model", "status", "resolved", "region", "secs", "candidates", "note"])
-        print(f"\n{'OK: all calls succeeded, no watched account in routing' if rc == 0 else 'FLAGGED'}")
+        if d["sent"]:
+            table(d["rows"], ["model", "status", "resolved", "region", "secs", "candidates", "note"])
+            print(f"\n{'OK: all calls succeeded, no watched account in routing' if rc == 0 else 'FLAGGED'}")
+        else:
+            table(d["rows"], ["model", "status", "endpoint", "body", "note"])
+            print("\nPreview only, nothing sent. Add --yes to make the real calls.")
 
-    emit(args, {"env": args.env, "ok": sum(map(_ok, rows)), "flagged": bool(rc), "rows": rows}, text, ISSUES)
+    emit(args, {"env": args.env, "sent": args.yes, "ok": sum(map(_ok, rows)), "flagged": bool(rc), "rows": rows},
+         text, ISSUES if args.yes else None)
     return rc

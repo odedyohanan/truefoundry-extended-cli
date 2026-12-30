@@ -49,8 +49,8 @@ tokens, tool calls and guesses as possible:
   your user account can use them. Delete the folder when you no longer need it.
 - **Write commands change live resources.** `resave` and `secret-group-delete` act on
   the tenant once you add `--yes`. Always run the preview first.
-- **Real calls cost money.** `smoke` sends a small real request to every model, without
-  asking. `smoke-model` sends only with `--yes`; without it, it prints the request.
+- **Real calls cost money.** `smoke` and `smoke-model` send real requests only with
+  `--yes`; without it, they only print what would be sent.
 - **Internal APIs.** tfyx calls the same HTTP endpoints as the TrueFoundry web UI and
   uses parts of the SDK that are not public. A TrueFoundry update can break it or change
   what a command does. It is tested only with `truefoundry==0.17.7`.
@@ -87,7 +87,7 @@ tfyx traffic -e prod --since 1h -w old-account # last hour of calls; flag one ac
 tfyx callers -e prod -a old-account --since 7d # who still uses it
 tfyx usage -e prod -c my-service --summary     # totals only, as JSON
 tfyx guardrails -e dev -g my-guardrail-group
-tfyx smoke -e dev my-model
+tfyx smoke -e dev my-model                    # prints the request; add --yes to send it
 tfyx catalog --provider openai --model gpt-5.5   # is public_cost available?
 tfyx prices -e dev                            # model prices vs git, discount, missing prices
 tfyx costs -e dev --since 1h --model my-account/my-model   # cost per call, served target

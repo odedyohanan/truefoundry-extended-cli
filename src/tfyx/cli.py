@@ -26,7 +26,7 @@ COMMANDS = {
     "direct": ("direct", "callers using provider models by real name"),
     "resave": ("resave", "WRITE: re-send unchanged virtual models (needs --yes)"),
     "secret-group-delete": ("secret_group_delete", "WRITE: delete an unused secret group (needs --yes)"),
-    "smoke": ("smoke", "one tiny real call per virtual model (costs tokens)"),
+    "smoke": ("smoke", "one tiny real call per virtual model (needs --yes; costs tokens)"),
     "smoke-model": ("smoke_model", "one tiny real call to a provider model (needs --yes; costs tokens)"),
 }
 UNITS = {"m": "minutes", "h": "hours", "d": "days"}

@@ -19,7 +19,7 @@ Time: `--since 30m|2h|7d`. Watch: `-w ACCOUNT` flags a provider account (default
 | routing | | live,git,flagged,rows[model,routing,targets,flags,diff] | live≠git or targets watched |
 | guardrails | `-g GROUP` | same,diffs,groups[group,guardrails[guardrail,type,threshold,categories,state]] | state≠same |
 | policies | | configs_set,rules_same,flagged,configs[config,state,watched],rules[rule,state,diff] | watched ref or rule diff |
-| smoke | `[NAMES]` | ok,rows[model,status,resolved,note] | call failed |
+| smoke | `[NAMES]`, `--yes` | sent,ok,rows[model,status,endpoint,body,resolved,note] | call failed |
 | traffic | `--since`=30m | spans_scanned,max_spans,via_vm_calls,direct_calls,stale_calls,via_vm[model,target,zone,calls],stale[],watched_callers[] | stale or watched traffic |
 | callers | `-a ACCOUNT`, `--since`=7d | calls,direct_calls,unknown_calls,direct[],via_vm[],unknown[] (rows: caller,how,model,calls) | direct or unknown calls |
 | usage | `-c SLUG` (bare: email or app name), `--since`=7d | requests,rows[type,asked_for,served_by,calls] | never |
@@ -33,8 +33,8 @@ Time: `--since 30m|2h|7d`. Watch: `-w ACCOUNT` flags a provider account (default
 | secret-group-delete | `--fqn TENANT:GROUP`, `--yes` | used_by,result | still used/failed |
 
 WRITE (resave, secret-group-delete): without `--yes` = preview only. `dry run ok: UPDATE` = server
-accepts it. Never add `--yes` unless the user asked. `smoke` makes real paid calls
-at once (no preview); `smoke-model` only with `--yes`.
+accepts it. Never add `--yes` unless the user asked. `smoke` and `smoke-model` make real paid calls
+only with `--yes`; without it they only print the requests.
 Money: decimal strings. `prices`/`catalog` = USD per 1M tokens; `*_usd` = USD. `input` includes cached tokens.
 `served` = target in the trace; never assume it from `requested`. `--model` on `costs` is exact: pass every name callers use. `catalog`, `costs` show 50 rows unless `--limit N`.
 Price flags: NO_PRICE · NOT_IN_CATALOG public_cost, model not in catalog · NO_REGION_PRICE in catalog, not for its region · DISCOUNT_NOT_APPLIED manual price

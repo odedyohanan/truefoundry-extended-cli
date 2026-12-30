@@ -317,6 +317,32 @@ def test_send_reports_failure_and_watched_account():
     assert smoke.send(http, "vm/m", ("p", {}))[1] == 0
 
 
+def test_smoke_without_yes_sends_nothing(monkeypatch, capsys):
+    http = Http()
+    monkeypatch.setattr(smoke.config, "host", lambda *a: "https://x.example")
+    monkeypatch.setattr(smoke, "http_client", lambda *a: (_ for _ in ()).throw(AssertionError("should not auth")))
+    monkeypatch.setattr(smoke.gitrepo, "virtual_models", lambda env: {
+        "vm": {"name": "vm", "integrations": [{"name": "vm", "model_types": ["chat"]}]}})
+    args = SimpleNamespace(env="e", host=None, names=["vm"], watch=[], yes=False, json=True, issues_only=True)
+    code = smoke.run(args)
+    d = json.loads(capsys.readouterr().out)
+    assert code == 0 and http.calls == [] and d["sent"] is False and d["ok"] == 0
+    assert d["rows"][0]["status"] == "preview" and d["rows"][0]["body"]["model"] == "vm/vm"
+
+
+def test_smoke_with_yes_sends_request(monkeypatch, capsys):
+    http = Http()
+    monkeypatch.setattr(smoke.config, "host", lambda *a: "https://x.example")
+    monkeypatch.setattr(smoke, "http_client", lambda *a: http)
+    monkeypatch.setattr(smoke.gitrepo, "virtual_models", lambda env: {
+        "vm": {"name": "vm", "integrations": [{"name": "vm", "model_types": ["chat"]}]}})
+    args = SimpleNamespace(env="e", host=None, names=["vm"], watch=[], yes=True, json=True, issues_only=False)
+    code = smoke.run(args)
+    d = json.loads(capsys.readouterr().out)
+    assert code == 0 and len(http.calls) == 1 and d["sent"] is True and d["ok"] == 1
+    assert d["rows"][0]["status"] == 200
+
+
 # --- command line ---
 
 def test_new_commands_parse(tmp_path):
