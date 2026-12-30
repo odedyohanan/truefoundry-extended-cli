@@ -15,6 +15,9 @@ tfyx answers them from the terminal:
 - Who is calling this provider account, directly or through a virtual model?
 - Which zone is still serving old routing?
 - Does every virtual model answer? (one tiny real call each)
+- Does a model have a price, does the account discount reach it, and can it use `public_cost`?
+- What did each call cost, and which target really served it?
+- Does one provider model answer, without a virtual model in between?
 - Re-save a resource that `tfy apply` skips because nothing changed.
 - Delete a secret group nothing uses any more.
 
@@ -26,7 +29,7 @@ tfyx is designed to be used by AI coding agents, including small models, with as
 tokens, tool calls and guesses as possible:
 
 - **One short guide.** `tfyx agent-guide` prints [AGENTS.md](AGENTS.md) from the installed
-  package: every command, flag and JSON key in about 600 tokens. `tfyx -h` points to it.
+  package: every command, flag and JSON key in about 1,200 tokens. `tfyx -h` points to it.
 - **Ask only for what you need.** `--summary` (counts and totals only), `--fields a,b`
   (selected keys), `--limit N` (top N rows by calls). One-line JSON with `--json`.
 - **Complete or not, said plainly.** Every JSON result has `complete`; when it is
@@ -46,7 +49,8 @@ tokens, tool calls and guesses as possible:
   your user account can use them. Delete the folder when you no longer need it.
 - **Write commands change live resources.** `resave` and `secret-group-delete` act on
   the tenant once you add `--yes`. Always run the preview first.
-- **Real calls cost money.** `smoke` sends a small real request to every model.
+- **Real calls cost money.** `smoke` sends a small real request to every model, without
+  asking. `smoke-model` sends only with `--yes`; without it, it prints the request.
 - **Internal APIs.** tfyx calls the same HTTP endpoints as the TrueFoundry web UI and
   uses parts of the SDK that are not public. A TrueFoundry update can break it or change
   what a command does. It is tested only with `truefoundry==0.17.7`.
@@ -84,6 +88,11 @@ tfyx callers -e prod -a old-account --since 7d # who still uses it
 tfyx usage -e prod -c my-service --summary     # totals only, as JSON
 tfyx guardrails -e dev -g my-guardrail-group
 tfyx smoke -e dev my-model
+tfyx catalog --provider openai --model gpt-5.5   # is public_cost available?
+tfyx prices -e dev                            # model prices vs git, discount, missing prices
+tfyx costs -e dev --since 1h --model my-account/my-model   # cost per call, served target
+tfyx costs -e dev --since 1h --by-model       # totals per requested + served model
+tfyx smoke-model -e dev my-account/my-model   # prints the request; add --yes to send it
 tfyx resave -e dev my-model               # dry run; add --yes to apply
 tfyx secret-group-delete -e dev --fqn my-tenant:old-group
 ```
@@ -97,6 +106,15 @@ Add `--json` to any command for machine-readable output. The old `-m MINUTES` an
   `secret-groups`, `llm-gateway/config/*`, and the gateway's chat/embeddings endpoints.
 - Trace queries are cut into 1-hour slices and fetched 8 at a time (`TFYX_WORKERS`),
   because the trace API pages are slow over long windows.
+- `catalog`, `prices` and `costs` read TrueFoundry's public price list (`ai-models.json`). Your
+  login is not sent there. Prices are the ones of the model's region (`region`, or
+  `deployment_type` on Azure), else `*`. A Bedrock inference profile ARN is not a catalog name,
+  so it shows as `NOT_IN_CATALOG`. `prices` works without a GitOps repo, live only.
+- The account `discount_percent` applies to `public_cost` only, not to `per_1000_tokens`
+  (measured on one tenant, not documented; `costs` shows what yours does). A manual price that already has the discount in it is recognised by
+  comparing it with other providers' list price for the same model name.
+- `costs` leaves the list cost empty, with the reason in `note`, where the billing rule is not
+  verified: long-context tiers, 1-hour cache writes, image tokens. Traces do not split audio tokens.
 - Deleting resources removed from git needs no tfyx:
   `tfy apply --dir <env dir> --diffs-only --sync --ref <commit before the change>` (try `--dry-run` first).
 

@@ -12,7 +12,7 @@ watch: []
 # ca_bundle: ~/.config/certs/ca-bundle.pem
 
 # Optional: your GitOps repo of TrueFoundry manifests. Needed by routing, guardrails,
-# smoke, resave (and policies for the rule compare). Paths are relative to dir; {env} = --env.
+# smoke, resave (and policies, prices for the git compare). Paths are relative to dir; {env} = --env.
 repo:
   dir: ~/src/my-truefoundry-gitops
   # Defaults shown; change them if your layout differs.

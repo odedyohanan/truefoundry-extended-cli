@@ -38,6 +38,29 @@ def request_for(model: str, types: set[str]) -> tuple[str, dict] | None:
     return None
 
 
+def send(http, model: str, req: tuple[str, dict], watch: tuple = ()) -> tuple[dict, int]:
+    """Make the call. (row, 1 if it failed or a watched account is among the routing candidates)"""
+    t0 = time.monotonic()
+    try:
+        resp = http.request(req[0], method="POST", json=req[1], request_options={"timeout_in_seconds": 120})
+    except Exception as exc:  # network / timeout
+        return {"model": model, "status": "ERR", "note": f"{type(exc).__name__}: {str(exc)[:80]}"}, 1
+    try:
+        rules = json.loads(resp.headers.get("x-tfy-applied-rules", "{}")).get("routing_config", {})
+    except ValueError:
+        rules = {}
+    resolved = rules.get("resolved_model", "?")
+    order = [o.get("model", "?") for o in rules.get("routing_model_order", [])]
+    notes = []
+    if resp.status_code >= 300:
+        notes.append(resp.text[:120].replace("\n", " "))
+    if any(t.startswith(watch) for t in [resolved, *order]):
+        notes.append("WATCHED ACCOUNT IN ROUTING")
+    return {"model": model, "status": resp.status_code, "resolved": resolved,
+            "region": resp.headers.get("x-ms-region"), "secs": round(time.monotonic() - t0, 1),
+            "candidates": len(order), "note": " / ".join(notes) or None}, int(bool(notes))
+
+
 def run(args) -> int:
     http = http_client(args.env, args.host)
     watch = tuple(f"{w}/" for w in args.watch)
@@ -52,28 +75,9 @@ def run(args) -> int:
             req = request_for(model, types)
             if not req:
                 rows.append({"model": model, "status": "skip", "note": f"types {sorted(types)} not tested"}); continue
-            t0 = time.monotonic()
-            try:
-                resp = http.request(req[0], method="POST", json=req[1], request_options={"timeout_in_seconds": 120})
-            except Exception as exc:  # network / timeout
-                rows.append({"model": model, "status": "ERR", "note": f"{type(exc).__name__}: {str(exc)[:80]}"})
-                rc = 1
-                continue
-            try:
-                rules = json.loads(resp.headers.get("x-tfy-applied-rules", "{}")).get("routing_config", {})
-            except ValueError:
-                rules = {}
-            resolved = rules.get("resolved_model", "?")
-            order = [o.get("model", "?") for o in rules.get("routing_model_order", [])]
-            notes = []
-            if resp.status_code >= 300:
-                notes.append(resp.text[:120].replace("\n", " "))
-            if any(t.startswith(watch) for t in [resolved, *order]):
-                notes.append("WATCHED ACCOUNT IN ROUTING")
-            rc |= 1 if (resp.status_code >= 300 or notes) else 0
-            rows.append({"model": model, "status": resp.status_code, "resolved": resolved,
-                         "region": resp.headers.get("x-ms-region"), "secs": round(time.monotonic() - t0, 1),
-                         "candidates": len(order), "note": " / ".join(notes) or None})
+            row, bad = send(http, model, req, watch)
+            rows.append(row)
+            rc |= bad
 
     def text(d):
         table(d["rows"], ["model", "status", "resolved", "region", "secs", "candidates", "note"])
